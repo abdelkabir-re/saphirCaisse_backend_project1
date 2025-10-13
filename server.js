@@ -1,4 +1,5 @@
 // Import Express
+const path = require("path");
 const express = require("express");
 const dotenv = require("dotenv");
 const morgan = require("morgan");
@@ -17,8 +18,10 @@ const app = express();
 // Middleware (to parse JSON)
 app.use(express.json());
 
+app.use(express.static(path.join(__dirname, "uploads")));
+
 //Mount routes
-app.use("api/v1/users", userRoute);
+app.use("/api/v1/users", userRoute);
 
 app.all(/.*/, (req, res, next) => {
   next(new ApiError(`Can't find this route: ${req.originalUrl}`, 404));
