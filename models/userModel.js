@@ -18,11 +18,11 @@ const userSchema = new mongoose.Schema(
 );
 
 // Hide password when converting to JSON
-userSchema.methods.toJSON = function () {
-  const obj = this.toObject();
-  delete obj.password;
-  return obj;
-};
+// userSchema.methods.toJSON = function () {
+//   const obj = this.toObject();
+//   delete obj.password;
+//   return obj;
+// };
 
 const User = mongoose.model("User", userSchema);
 module.exports = User;

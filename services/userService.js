@@ -60,7 +60,25 @@ exports.resizeCinImages = asyncHandler(async (req, res, next) => {
   next();
 });
 
-// 3. Create user
+// 3. Validate handyman-specific fields
+exports.validateHandymanFields = asyncHandler(async (req, res, next) => {
+  if (req.body.role === "handyman") {
+    if (!req.body.recto || !req.body.verso) {
+      return next(new ApiError("For handyman role, both recto and verso CIN images are required", 400));
+    }
+    
+    // Validate rating if provided
+    if (req.body.rating !== undefined) {
+      const rating = Number(req.body.rating);
+      if (isNaN(rating) || rating < 1 || rating > 5) {
+        return next(new ApiError("Rating must be a number between 1 and 5", 400));
+      }
+    }
+  }
+  next();
+});
+
+// 4. Create user
 exports.createUser = asyncHandler(async (req, res, next) => {
   console.log("createUser called");
 
@@ -109,5 +127,133 @@ exports.createUser = asyncHandler(async (req, res, next) => {
   res.status(201).json({
     message: `${user.role} created successfully`,
     user,
+  });
+});
+
+// 5. Get user by ID
+exports.getUser = asyncHandler(async (req, res, next) => {
+  const { id } = req.params;
+  
+  const user = await User.findById(id);
+  if (!user) {
+    return next(new ApiError("User not found", 404));
+  }
+
+  res.status(200).json({
+    status: "success",
+    data: user,
+  });
+});
+
+// 6. Get all users with pagination and filtering
+exports.getUsers = asyncHandler(async (req, res, next) => {
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const skip = (page - 1) * limit;
+  const { role } = req.query;
+
+  // Build filter object
+  const filter = {};
+  if (role) {
+    filter.role = role;
+  }
+
+  const users = await User.find(filter)
+    .skip(skip)
+    .limit(limit)
+    .sort({ createdAt: -1 });
+
+  const totalUsers = await User.countDocuments(filter);
+  const totalPages = Math.ceil(totalUsers / limit);
+
+  res.status(200).json({
+    status: "success",
+    results: users.length,
+    pagination: {
+      currentPage: page,
+      totalPages,
+      totalUsers,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    },
+    data: users,
+  });
+});
+
+// 7. Update user
+exports.updateUser = asyncHandler(async (req, res, next) => {
+  const { id } = req.params;
+  const { name, email, password, phone, rating, ...otherFields } = req.body;
+
+  // Check if user exists
+  const user = await User.findById(id);
+  if (!user) {
+    return next(new ApiError("User not found", 404));
+  }
+
+  // Prepare update data
+  const updateData = { ...otherFields };
+  
+  if (name) updateData.name = name;
+  if (email) updateData.email = email;
+  if (phone) updateData.phone = phone;
+  
+  // Hash password if provided
+  if (password) {
+    updateData.password = await bcrypt.hash(password, 10);
+  }
+
+  // Handle rating for handyman
+  if (user.role === "handyman" && rating !== undefined) {
+    updateData.rating = rating;
+  }
+
+  // Update user based on role
+  let updatedUser;
+  if (user.role === "handyman") {
+    updatedUser = await Handyman.findByIdAndUpdate(id, updateData, {
+      new: true,
+      runValidators: true,
+    });
+  } else if (user.role === "client") {
+    updatedUser = await Client.findByIdAndUpdate(id, updateData, {
+      new: true,
+      runValidators: true,
+    });
+  } else {
+    updatedUser = await Admin.findByIdAndUpdate(id, updateData, {
+      new: true,
+      runValidators: true,
+    });
+  }
+
+  res.status(200).json({
+    status: "success",
+    message: "User updated successfully",
+    data: updatedUser,
+  });
+});
+
+// 8. Delete user
+exports.deleteUser = asyncHandler(async (req, res, next) => {
+  const { id } = req.params;
+
+  const user = await User.findById(id);
+  if (!user) {
+    return next(new ApiError("User not found", 404));
+  }
+
+  // Delete user based on role
+  if (user.role === "handyman") {
+    await Handyman.findByIdAndDelete(id);
+  } else if (user.role === "client") {
+    await Client.findByIdAndDelete(id);
+  } else {
+    await Admin.findByIdAndDelete(id);
+  }
+
+  res.status(200).json({
+    status: "success",
+    message: "User deleted successfully",
   });
 });
