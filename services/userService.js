@@ -6,8 +6,9 @@ const asyncHandler = require("express-async-handler");
 const Client = require("../models/clientModel");
 const Handyman = require("../models/handymanModel");
 const User = require("../models/userModel");
-const Admin=require('../models/adminModel')
+const Admin = require("../models/adminModel");
 const ApiError = require("../utils/apiError");
+const ApiFeatures = require("../utils/apiFeatures");
 
 // 1. Setup multer config (outside functions)
 const multerStorage = multer.memoryStorage();
@@ -31,7 +32,7 @@ exports.uploadCinImages = upload.fields([
 // 2. Resize and save images
 exports.resizeCinImages = asyncHandler(async (req, res, next) => {
   console.log("resizeCinImages called");
-  console.log(req.files)
+  console.log(req.files);
 
   if (!req.files) return next();
 
@@ -64,14 +65,21 @@ exports.resizeCinImages = asyncHandler(async (req, res, next) => {
 exports.validateHandymanFields = asyncHandler(async (req, res, next) => {
   if (req.body.role === "handyman") {
     if (!req.body.recto || !req.body.verso) {
-      return next(new ApiError("For handyman role, both recto and verso CIN images are required", 400));
+      return next(
+        new ApiError(
+          "For handyman role, both recto and verso CIN images are required",
+          400
+        )
+      );
     }
-    
+
     // Validate rating if provided
     if (req.body.rating !== undefined) {
       const rating = Number(req.body.rating);
       if (isNaN(rating) || rating < 1 || rating > 5) {
-        return next(new ApiError("Rating must be a number between 1 and 5", 400));
+        return next(
+          new ApiError("Rating must be a number between 1 and 5", 400)
+        );
       }
     }
   }
@@ -80,8 +88,6 @@ exports.validateHandymanFields = asyncHandler(async (req, res, next) => {
 
 // 4. Create user
 exports.createUser = asyncHandler(async (req, res, next) => {
-  console.log("createUser called");
-
   const { name, email, password, role, ...customFields } = req.body;
 
   // Check existing
@@ -133,7 +139,7 @@ exports.createUser = asyncHandler(async (req, res, next) => {
 // 5. Get user by ID
 exports.getUser = asyncHandler(async (req, res, next) => {
   const { id } = req.params;
-  
+
   const user = await User.findById(id);
   if (!user) {
     return next(new ApiError("User not found", 404));
@@ -147,36 +153,20 @@ exports.getUser = asyncHandler(async (req, res, next) => {
 
 // 6. Get all users with pagination and filtering
 exports.getUsers = asyncHandler(async (req, res, next) => {
-  const page = parseInt(req.query.page) || 1;
-  const limit = parseInt(req.query.limit) || 10;
-  const skip = (page - 1) * limit;
-  const { role } = req.query;
+  const countDocuments = await User.countDocuments();
+  const apiFeatures = new ApiFeatures(User.find({}), req.query)
+    .paginate(countDocuments)
+    .filter()
+    .search("User")
+    .limitFields()
+    .sort();
 
-  // Build filter object
-  const filter = {};
-  if (role) {
-    filter.role = role;
-  }
-
-  const users = await User.find(filter)
-    .skip(skip)
-    .limit(limit)
-    .sort({ createdAt: -1 });
-
-  const totalUsers = await User.countDocuments(filter);
-  const totalPages = Math.ceil(totalUsers / limit);
-
+  const { mongooseQuery, paginationResult } = apiFeatures;
+  const documents = await mongooseQuery;
   res.status(200).json({
-    status: "success",
-    results: users.length,
-    pagination: {
-      currentPage: page,
-      totalPages,
-      totalUsers,
-      hasNext: page < totalPages,
-      hasPrev: page > 1,
-    },
-    data: users,
+    results: documents.length,
+    paginationResult,
+    data: documents,
   });
 });
 
@@ -193,11 +183,11 @@ exports.updateUser = asyncHandler(async (req, res, next) => {
 
   // Prepare update data
   const updateData = { ...otherFields };
-  
+
   if (name) updateData.name = name;
   if (email) updateData.email = email;
   if (phone) updateData.phone = phone;
-  
+
   // Hash password if provided
   if (password) {
     updateData.password = await bcrypt.hash(password, 10);

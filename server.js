@@ -3,6 +3,7 @@ const path = require("path");
 const express = require("express");
 const dotenv = require("dotenv");
 const morgan = require("morgan");
+const qs = require("qs");
 
 const userRoute = require("./routes/userRoute");
 const ApiError = require("./utils/apiError");
@@ -17,6 +18,8 @@ const app = express();
 
 // Middleware (to parse JSON)
 app.use(express.json());
+
+app.set("query parser", (str) => qs.parse(str));
 
 app.use(express.static(path.join(__dirname, "uploads")));
 
